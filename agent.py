@@ -4,10 +4,19 @@ from dotenv import load_dotenv
 from pathlib import Path
 from strands import Agent, tool
 from strands.models.gemini import GeminiModel
+from strands.tools.mcp import MCPClient
+from mcp.client.streamable_http import streamablehttp_client
 
 load_dotenv()
 
 CATALOGO_PATH = Path(__file__).resolve().parent / "data" / "catalogo.csv"
+
+stripe_mcp = MCPClient(
+        lambda: streamablehttp_client(
+            url="",
+            headers={}
+    )
+)
 
 @tool
 def ler_catalogo() -> list[dict]:
@@ -52,7 +61,7 @@ model = GeminiModel(
     client_args={"api_key": os.getenv("GEMINI_API_KEY")},
     model_id="gemini-flash-latest",
 )
-agent = Agent(system_prompt=SYSTEM_PROMPT, model=model, tools=[calcular_pedido, ler_catalogo])
+agent = Agent(system_prompt=SYSTEM_PROMPT, model=model, tools=[calcular_pedido, ler_catalogo, stripe_mcp])
 
 while True:
     pergunta = input("\nCliente: ")
