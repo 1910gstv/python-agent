@@ -18,13 +18,14 @@ def create_agent():
     model = GeminiModel(client_args={
         "api_key": os.getenv("GEMINI_API_KEY"),
         }, 
-        model_id="gemini_flash_latest"
+        model_id="gemini-4-hydrogen"
     )
 
     agent = Agent(
         system_prompt=instructions,
         model=model,
-        tools=[calcular_pedido, ler_catalogo, stripe_mcp]
+        tools=[calcular_pedido, ler_catalogo]
     )
+
 
     return agent
