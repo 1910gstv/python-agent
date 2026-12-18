@@ -2,12 +2,18 @@ from agent.agent import create_agent
 from harness.runtime import HarnessRuntime
 
 from harness.tool_registry import ToolRegistry
+from harness.policy_engine import PolicyEngine
+
 from tools.catalog import ler_catalogo
 from tools.orders import calcular_pedido
 
 agent = create_agent()
 
-runtime = HarnessRuntime(agent)
+registry = ToolRegistry()
+registry.register(ler_catalogo)
+registry.register(calcular_pedido)
+
+runtime = HarnessRuntime(agent, registry, PolicyEngine())
 
 while True:
     task = input("\nCliente: ")
