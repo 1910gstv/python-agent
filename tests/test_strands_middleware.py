@@ -8,7 +8,7 @@ from harness.policy_engine import PolicyEngine
 from harness.strands_middleware import HarnessToolMiddleware
 from harness.tool_executor import ToolExecutor
 from harness.tool_registry import ToolRegistry
-
+from harness.execution_logger import ExecutionLogger
 
 def run_middleware(middleware, context, next_fn):
     async def consume():
@@ -27,7 +27,7 @@ def test_install_registers_execute_tool_handler():
             self.handler = handler
 
     agent = AgentStub()
-    middleware = HarnessToolMiddleware(PolicyEngine(), ToolExecutor(ToolRegistry()))
+    middleware = HarnessToolMiddleware(PolicyEngine(), ToolExecutor(ToolRegistry()), ExecutionLogger())
 
     middleware.install(agent)
 
@@ -38,6 +38,7 @@ def test_install_registers_execute_tool_handler():
 def test_allowed_tool_executes_through_harness_executor():
     calls = []
     expected_result = [{"produto": "Café de teste"}]
+    logger = ExecutionLogger()
 
     def ler_catalogo():
         calls.append("executou")
@@ -48,6 +49,7 @@ def test_allowed_tool_executes_through_harness_executor():
     middleware = HarnessToolMiddleware(
         PolicyEngine(),
         ToolExecutor(registry),
+        logger,
     )
     context = SimpleNamespace(
         tool_use={
@@ -76,12 +78,21 @@ def test_allowed_tool_executes_through_harness_executor():
     assert len(events) == 1
     assert events[0].tool_result["status"] == "success"
     assert json.loads(events[0].tool_result["content"][0]["text"]) == expected_result
+    logged_events = logger.get_events()
+    assert len(logged_events) == 1
+    assert logged_events[0]["tool_name"] == "ler_catalogo"
+    assert logged_events[0]["decision"] == "allow"
+    assert logged_events[0]["duration_ms"] is not None
+    assert logged_events[0]["result"] == expected_result
+    assert logged_events[0]["error"] is None
 
 
 def test_denied_tool_is_not_executed():
+    logger = ExecutionLogger()
     middleware = HarnessToolMiddleware(
         PolicyEngine(),
         ToolExecutor(ToolRegistry()),
+        logger,
     )
     context = SimpleNamespace(
         tool_use={
@@ -109,10 +120,16 @@ def test_denied_tool_is_not_executed():
     assert len(events) == 1
     assert events[0].tool_result["status"] == "error"
     assert "bloqueada" in events[0].tool_result["content"][0]["text"]
+    logged_events = logger.get_events()
+    assert len(logged_events) == 1
+    assert logged_events[0]["tool_name"] == "excluir_pedido"
+    assert logged_events[0]["decision"] == "deny"
+    assert logged_events[0]["error"] is not None
 
 
 def test_approval_response_sim_executes_tool():
     calls = []
+    logger = ExecutionLogger()
 
     def realizar_pagamento():
         calls.append("executou")
@@ -120,7 +137,11 @@ def test_approval_response_sim_executes_tool():
 
     registry = ToolRegistry()
     registry.register(realizar_pagamento)
-    middleware = HarnessToolMiddleware(PolicyEngine(), ToolExecutor(registry))
+    middleware = HarnessToolMiddleware(
+        PolicyEngine(),
+        ToolExecutor(registry),
+        logger,
+    )
 
     context = SimpleNamespace(
         tool_use={
@@ -142,10 +163,16 @@ def test_approval_response_sim_executes_tool():
     assert json.loads(events[0].tool_result["content"][0]["text"]) == {
         "resultado": "ok"
     }
+    logged_events = logger.get_events()
+    assert len(logged_events) == 2
+    assert logged_events[0]["approval"] is None
+    assert logged_events[1]["approval"] is True
+    assert logged_events[1]["result"] == {"resultado": "ok"}
 
 
 def test_approval_response_other_than_sim_does_not_execute_tool():
     calls = []
+    logger = ExecutionLogger()
 
     def realizar_pagamento():
         calls.append("executou")
@@ -153,7 +180,11 @@ def test_approval_response_other_than_sim_does_not_execute_tool():
 
     registry = ToolRegistry()
     registry.register(realizar_pagamento)
-    middleware = HarnessToolMiddleware(PolicyEngine(), ToolExecutor(registry))
+    middleware = HarnessToolMiddleware(
+        PolicyEngine(),
+        ToolExecutor(registry),
+        logger,
+    )
 
     context = SimpleNamespace(
         tool_use={
@@ -173,3 +204,41 @@ def test_approval_response_other_than_sim_does_not_execute_tool():
     assert calls == []
     assert events[0].tool_result["status"] == "error"
     assert "recusada" in events[0].tool_result["content"][0]["text"]
+    logged_events = logger.get_events()
+    assert len(logged_events) == 2
+    assert logged_events[0]["approval"] is None
+    assert logged_events[1]["approval"] is False
+    assert "recusada" in logged_events[1]["error"]
+
+
+def test_tool_execution_error_is_logged():
+    def ler_catalogo():
+        raise RuntimeError("falha simulada")
+
+    registry = ToolRegistry()
+    registry.register(ler_catalogo)
+    logger = ExecutionLogger()
+    middleware = HarnessToolMiddleware(
+        PolicyEngine(),
+        ToolExecutor(registry),
+        logger,
+    )
+    context = SimpleNamespace(
+        tool_use={
+            "name": "ler_catalogo",
+            "toolUseId": "error-test",
+            "input": {},
+        }
+    )
+
+    async def next_fn(_context):
+        raise AssertionError("A ferramenta não deve ser executada pelo Strands.")
+        yield
+
+    events = run_middleware(middleware, context, next_fn)
+
+    assert events[0].tool_result["status"] == "error"
+    logged_events = logger.get_events()
+    assert len(logged_events) == 1
+    assert logged_events[0]["duration_ms"] is not None
+    assert logged_events[0]["error"] == "falha simulada"

@@ -1,3 +1,4 @@
+import json
 from agent.agent import create_agent
 from harness.runtime import HarnessRuntime
 
@@ -21,6 +22,15 @@ while True:
         print("Saindo...")
         break
     result = runtime.run(task)
+    run_id = runtime.execution_logger.run_id
+    current_events = [
+        event
+        for event in runtime.execution_logger.get_events()
+        if event["run_id"] == run_id
+    ]
+
+    for event in current_events:
+        print("[Execution Log]", json.dumps(event, ensure_ascii=False))
 
 """registry = ToolRegistry()
 

@@ -63,3 +63,34 @@ def test_runtime_rejects_interrupt_without_details():
 
     with pytest.raises(RuntimeError, match="não informou nenhuma interrupção"):
         runtime.run("Faça a ação")
+        
+def test_runtime_creates_a_run_id(monkeypatch):
+    agent = FakeAgent(
+        [
+            SimpleNamespace(
+                stop_reason="end_turn",
+                interrupts=None,
+            )
+        ]
+    )
+    runtime = HarnessRuntime(agent, ToolRegistry(), PolicyEngine())
+
+    runtime.run("Consulte o catálogo")
+
+    assert runtime.execution_logger.run_id is not None
+
+
+def test_runtime_passes_the_same_logger_to_middleware():
+    agent = FakeAgent(
+        [
+            SimpleNamespace(
+                stop_reason="end_turn",
+                interrupts=None,
+            )
+        ]
+    )
+    runtime = HarnessRuntime(agent, ToolRegistry(), PolicyEngine())
+
+    middleware = agent.middlewares[0][1].__self__
+
+    assert middleware.execution_logger is runtime.execution_logger
