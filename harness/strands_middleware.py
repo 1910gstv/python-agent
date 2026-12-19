@@ -21,19 +21,37 @@ class HarnessToolMiddleware:
 
         print(f"[Harness] {tool_name}: {decision.value}")
 
-        if decision is not PolicyDecision.ALLOW:
-            if decision is PolicyDecision.REQUIRE_APPROVAL:
-                message = "A ferramenta exige aprovação; esse fluxo ainda não está disponível"
-            else:
-                message = "A ferramenta foi bloqueada pela política do Harness."
-
-            yield ToolResultEvent({
-                "toolUseId": context.tool_use["toolUseId"],
-                "status": "error",
-                "content": [{"text": message}]
-            })
-
+        if decision is PolicyDecision.DENY:
+            yield ToolResultEvent(
+                {
+                    "toolUseId": context.tool_use["toolUseId"],
+                    "status": "error",
+                    "content": [{"text": "A ferramenta foi bloqueada pela política do Harness."}]
+                }
+            )
             return
+
+        if decision is PolicyDecision.REQUIRE_APPROVAL:
+            approval = context.interrupt(
+                "harness_tool_approval",
+                reason=f"Confirmar a execução de '{tool_name}'?"
+            )
+
+            approved = (
+                isinstance(approval.response, str)
+                and approval.response.strip().lower() == "sim"
+            )
+
+            if not approved:
+                yield ToolResultEvent(
+                    {
+                        "toolUseId": context.tool_use["toolUseId"],
+                        "status": "error",
+                        "content": [{"text": "A execução foi recusada."}]
+                    }
+                )
+                return
+        
         result = self.tool_executor.execute(
             tool_name,
             context.tool_use["input"]

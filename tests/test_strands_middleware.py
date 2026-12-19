@@ -111,33 +111,65 @@ def test_denied_tool_is_not_executed():
     assert "bloqueada" in events[0].tool_result["content"][0]["text"]
 
 
-def test_tool_requiring_approval_is_blocked_until_approval_flow_exists():
-    middleware = HarnessToolMiddleware(
-        PolicyEngine(),
-        ToolExecutor(ToolRegistry()),
-    )
+def test_approval_response_sim_executes_tool():
+    calls = []
+
+    def realizar_pagamento():
+        calls.append("executou")
+        return {"resultado": "ok"}
+
+    registry = ToolRegistry()
+    registry.register(realizar_pagamento)
+    middleware = HarnessToolMiddleware(PolicyEngine(), ToolExecutor(registry))
+
     context = SimpleNamespace(
         tool_use={
             "name": "realizar_pagamento",
-            "toolUseId": "test-call",
+            "toolUseId": "approval-test",
             "input": {},
-        }
+        },
+        interrupt=lambda name, reason=None: SimpleNamespace(response="sim"),
     )
-    next_called = False
 
     async def next_fn(_context):
-        nonlocal next_called
-        next_called = True
-        yield ToolResultEvent(
-            {
-                "toolUseId": "test-call",
-                "status": "success",
-                "content": [{"text": "não deveria executar"}],
-            }
-        )
+        raise AssertionError("A ferramenta não deve ser executada pelo Strands.")
+        yield
 
     events = run_middleware(middleware, context, next_fn)
 
-    assert next_called is False
+    assert calls == ["executou"]
+    assert events[0].tool_result["status"] == "success"
+    assert json.loads(events[0].tool_result["content"][0]["text"]) == {
+        "resultado": "ok"
+    }
+
+
+def test_approval_response_other_than_sim_does_not_execute_tool():
+    calls = []
+
+    def realizar_pagamento():
+        calls.append("executou")
+        return {"resultado": "ok"}
+
+    registry = ToolRegistry()
+    registry.register(realizar_pagamento)
+    middleware = HarnessToolMiddleware(PolicyEngine(), ToolExecutor(registry))
+
+    context = SimpleNamespace(
+        tool_use={
+            "name": "realizar_pagamento",
+            "toolUseId": "approval-test",
+            "input": {},
+        },
+        interrupt=lambda name, reason=None: SimpleNamespace(response="não"),
+    )
+
+    async def next_fn(_context):
+        raise AssertionError("A ferramenta não deve ser executada pelo Strands.")
+        yield
+
+    events = run_middleware(middleware, context, next_fn)
+
+    assert calls == []
     assert events[0].tool_result["status"] == "error"
-    assert "aprovação" in events[0].tool_result["content"][0]["text"]
+    assert "recusada" in events[0].tool_result["content"][0]["text"]

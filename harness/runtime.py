@@ -22,6 +22,32 @@ class HarnessRuntime:
 
         result = self.agent(task)
 
+        while result.stop_reason == "interrupt":
+            interrupts = result.interrupts or []
+
+            if not interrupts:
+                raise RuntimeError(
+                    "O agente foi interrompido, mas não informou nenhuma interrupção"
+                )
+
+            responses = []
+
+            for interrupt in interrupts:
+                print(f"\nAprovação solicitação: {interrupt.reason}")
+                response = input(
+                    "Digite 'sim' pra aprovar; qualquer outra resposta recusa: "
+                ).strip()
+
+                responses.append(
+                    {
+                       "interruptResponse": {
+                            "interruptId": interrupt.id,
+                            "response": response,
+                        } 
+                    }
+                )
+            result = self.agent(responses)
+
         print("[Runtime] Execução finalizada.")
 
         return result
