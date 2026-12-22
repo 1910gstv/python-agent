@@ -1,5 +1,7 @@
+import json
 from copy import deepcopy
 from datetime import datetime, timezone
+from pathlib import Path
 from typing import Any
 
 SENSITIVE_KEYS = {
@@ -11,9 +13,16 @@ SENSITIVE_KEYS = {
 }
 
 class ExecutionLogger:
-    def __init__(self) -> None:
+    def __init__(self, log_path: Path | None = None) -> None:
         self.events: list[dict[str, Any]] = []
         self.run_id: str | None = None
+        self.log_path = (
+            log_path
+            if log_path is not None
+            else Path(__file__).resolve().parents[1]
+            / "logs"
+            / "executions.jsonl"
+        )
 
     def set_run_id(self, run_id: str) -> None:
         self.run_id = run_id
@@ -54,6 +63,10 @@ class ExecutionLogger:
             "result": self.sanitize(result),
             "error": error,
         }
+
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        with self.log_path.open("a", encoding="utf-8") as log_file:
+            log_file.write(json.dumps(event, ensure_ascii=False) + "\n")
 
         self.events.append(event)
         return deepcopy(event)
