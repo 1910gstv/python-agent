@@ -9,6 +9,30 @@ from harness.execution_logger import ExecutionLogger
 class HarnessRuntime:
 
     def __init__(self, agent, registry: ToolRegistry, policy_engine: PolicyEngine):
+        agent_tools = set(agent.tool_names)
+        registry_tools = set(registry.list_tools())
+        policy_tools = set(policy_engine.list_policies())
+
+        missing_registry = sorted(agent_tools - registry_tools)
+        missing_policy = sorted(registry_tools - policy_tools)
+
+        problems = []
+        if missing_registry:
+            problems.append(
+                "ferramentas expostas ao agente sem registro no ToolRegistry: "
+                + ", ".join(missing_registry)
+            )
+        if missing_policy:
+            problems.append(
+                "ferramentas registradas sem política explícita: "
+                + ", ".join(missing_policy)
+            )
+
+        if problems:
+            raise ValueError(
+                "Configuração inconsistente do Harness: " + "; ".join(problems)
+            )
+
         self.agent = agent
         self.policy_engine = policy_engine
         self.tool_executor = ToolExecutor(registry)

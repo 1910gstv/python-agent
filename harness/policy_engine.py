@@ -23,3 +23,6 @@ class PolicyEngine:
             tool_name,
             PolicyDecision.DENY #se não encontrar o tool_name, retorna deny padrão
         )
+
+    def list_policies(self) -> list[str]:
+        return list(self.policies.keys())
